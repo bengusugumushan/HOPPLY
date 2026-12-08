@@ -62,7 +62,7 @@ const dbStore={
  put:async k=>{const d=JSON.parse(JSON.stringify(k));delete d.id;const {error}=await sb.from('kids').upsert({id:k.id,user_id:session.user.id,data:d,updated_at:new Date().toISOString()});if(error)throw error},
  del:async id=>{const {error}=await sb.from('kids').delete().eq('id',id);if(error)throw error}};
 let auth={state:'loading',name:'',email:''},store=null,KIDS=[],kid=null,editing=null,pendingRoute='';
-const K=()=>kid||{stars:0,found:[]};
+const K=()=>kid||{stars:0,found:[],done:{},badges:[],words:[],wear:[]};
 let saveT=null;
 function saveKid(){if(!kid||!store)return;clearTimeout(saveT);const k=kid,st=store;saveT=setTimeout(()=>{Promise.resolve(st.put(k)).catch(()=>{})},1200)}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -237,8 +237,8 @@ function newPassView(){
   showOk('Şifreniz değişti.');later(()=>{pendingRoute='';setSession(session).then(start)},900)}}
 
 /* ---------- views ---------- */
-let R={v:'',age:null,act:null};
-function route(){stopAll();R.v=location.hash.slice(1);R.act=null;
+let R={v:'',age:null,act:null,topic:null,tab:'map'};
+function route(){stopAll();R.v=location.hash.slice(1);R.act=null;R.topic=null;
  if(['giris','kayit'].includes(R.v)&&auth.state==='in'){R.v='';setTimeout(start,0)}
  if(['oyna','cocuklar','profil'].includes(R.v)&&!store)R.v='';
  if(R.v==='oyna'&&!kid)R.v=KIDS.length?'cocuklar':'profil';
@@ -295,7 +295,7 @@ function paintLogin(){const el=$('#login');if(!el)return;let h='',lab='Hemen ba�
  const t=$('#lgt');if(t)t.textContent=lab;const nl=$('#nl');if(nl)nl.textContent=auth.state==='in'?'Hesabım':'Giriş yap'}
 function start(){if(auth.state==='out'||auth.state==='loading'){go('kayit');return}if(auth.state==='nocfg'){useDemo();return}if(!store)return;
  if(!KIDS.length){editing=null;go('profil')}else if(KIDS.length===1)choose(KIDS[0].id);else go('cocuklar')}
-function choose(id){kid=KIDS.find(k=>k.id===id)||null;if(!kid)return;if(!Array.isArray(kid.found))kid.found=[];kid.stars=kid.stars||0;go('oyna');later(greet,250)}
+function choose(id){kid=kidFix(KIDS.find(k=>k.id===id)||null);if(!kid)return;go('oyna');later(greet,250)}
 const stepPic=[`<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#ece6ff"/><circle cx="26" cy="30" r="10" fill="none" stroke="#6a45e0" stroke-width="4"/><path d="M34 32h16v8M44 32v6" stroke="#6a45e0" stroke-width="4" fill="none" stroke-linecap="round"/></svg>`,
  `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#fdeff5"/><g transform="translate(10 10) scale(.44)">${strip(face(0))}</g></svg>`,
  `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#e3f6ec"/><g transform="translate(12 12) scale(.83)">${strip(FI.puzzle)}</g></svg>`];
@@ -331,7 +331,7 @@ function pickView(){
  <section class="band pick"><div class="wrap"><h1>Kim oynuyor?</h1><div class="kids">${KIDS.map(k=>`<button class="kid" data-id="${esc(k.id)}">${face(k.av)}<span>${esc(k.name)}</span><small>${ageTxt(k)}</small></button>`).join('')}<button class="kid add" id="ad"><span class="plus">+</span><span>Çocuk ekle</span></button></div></div></section>`;
  app.querySelectorAll('.kid[data-id]').forEach(b=>b.onclick=()=>choose(b.dataset.id));$('#ad').onclick=()=>{editing=null;go('profil')}}
 const MONTHS=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
-function profileView(){const k=editing?Object.assign({},editing):{id:newId(),name:'',bm:0,by:0,av:rnd(6),lv:0,grp:'',stars:0,found:[]};
+function profileView(){const k=editing?Object.assign({},editing):{id:newId(),name:'',bm:0,by:0,av:rnd(6),lv:0,grp:'',stars:0,found:[],done:{},badges:[],words:[],wear:[]};
  const yNow=new Date().getFullYear();
  app.innerHTML=`<header class="top band"><div class="wrap"><button class="ib" id="bk" aria-label="Geri">${I.back}</button><span class="logo">${logo}</span><div class="brand">Hoppily</div></div></header>
  <section class="band"><div class="wrap pform"><form id="pf" novalidate><h1>${editing?'Profili düzenle':'Çocuğunuzu tanıyalım'}</h1><p class="lead">Doğum tarihine göre doğru yaş ekranı açılır; çocuk büyüdükçe ekran da kendiliğinden değişir.</p>
@@ -359,17 +359,13 @@ function profileView(){const k=editing?Object.assign({},editing):{id:newId(),nam
  const dl=f('dl');if(dl){let sure=false;dl.onclick=async()=>{if(!sure){sure=true;dl.textContent='Emin misiniz? Silmek için tekrar dokunun';return}
   try{await store.del(k.id)}catch(x){return er('Silinemedi, tekrar deneyin.')}KIDS=KIDS.filter(x=>x.id!==k.id);if(kid&&kid.id===k.id)kid=null;editing=null;go(KIDS.length?'cocuklar':'')}}
 }
-function ageView(){const g=grpOf(kid),A=AGES[g];R.age=g;curRate=A.rate;
- app.innerHTML=`<header class="ahead band" style="--c:${A.c}"><div class="wrap"><button class="ib kface" id="hi" aria-label="Merhaba">${face(kid.av)}</button><div style="flex:1"><h1>Hello, ${esc(kid.name)}!</h1><p>${ageTxt(kid)}, ${A.n} ekranı: ${A.t}</p></div><div class="starc">${I.star}<span id="sc">${K().stars}</span></div><button class="ib gear" aria-label="Ebeveyn ayarları">${I.gear}</button></div></header>
- <section class="band"><div class="wrap"><div class="tiles">${A.acts.concat(TRACKS.some(t=>!t.ages||t.ages.includes(g))?['dance']:[]).map(k=>`<button class="tile" data-a="${k}" style="--c:${A.c}"><div class="tp">${PIC[k]()}</div><b>${ACTS[k].tr}</b><span>${ACTS[k].h}</span></button>`).join('')}</div>
- <div class="note"><b>Ebeveyn notu</b>${A.note}</div>${hasTTS?'':'<p class="warn">Bu tarayıcı sesli okumayı desteklemiyor. Safari veya Chrome ile açmayı deneyin.</p>'}</div></section>`;
- app.querySelector('.gear').onclick=openSheet;$('#hi').onclick=()=>{sfx.pop();greet()};
- app.querySelectorAll('.tile').forEach(b=>b.onclick=()=>{R.act=b.dataset.a;render()});
-}
-function actView(){const A=AGES[R.age],a=ACTS[R.act];curRate=A.rate;
- app.innerHTML=`<div class="play" style="--c:${A.c}"><div class="pbar"><button class="ib" id="bk" aria-label="Geri">${I.back}</button><div class="ptitle"><b>${a.tr}</b><span>${a.h}</span></div><button class="ib" id="ag" aria-label="Tekrar dinle">${I.spk}</button><div class="starc">${I.star}<span id="sc">${K().stars}</span></div></div><div class="stage" id="st"></div></div>`;
+function ageView(){if(R.topic&&TOPICS.some(t=>t.id===R.topic&&t.ready))topicView();else{R.topic=null;hubView()}}
+function actView(){const A0=AGES[R.age],a=ACTS[R.act];curRate=A0.rate;const T=TOPICS.find(t=>t.id===R.topic);const pk=T&&PACK[T.id][R.age];
+ const A=Object.assign({},A0,{cols:(pk&&pk.cols)||A0.cols,pk,T});const col=T?T.c:A0.c;
+ app.innerHTML=`<div class="play" style="--c:${col}"><div class="pbar"><button class="ib" id="bk" aria-label="Geri">${I.back}</button><div class="ptitle"><b>${a.tr}</b><span>${a.h}</span></div><button class="ib" id="ag" aria-label="Tekrar dinle">${I.spk}</button><div class="starc">${I.star}<span id="sc">${K().stars}</span></div></div><div class="stage" id="st"></div></div>`;
  $('#bk').onclick=()=>{stopAll();R.act=null;render()};
- const g={st:$('#st'),again:()=>{},gen};$('#ag').onclick=()=>g.again();
+ let cnt=0;const goal=GOAL[R.act]||5;
+ const g={st:$('#st'),again:()=>{},gen,step:()=>{if(++cnt===goal)markDone(R.act)},win:()=>{addStar();g.step()},done:()=>markDone(R.act)};$('#ag').onclick=()=>g.again();
  G[R.act](g,A);
 }
 
@@ -386,7 +382,7 @@ const G={
  balloons(g,A){const st=g.st;st.classList.add('sky');const n=innerWidth<600?4:5;
   const mk=i=>{const c=pick(A.cols);const b=document.createElement('button');b.className='bal';b.dataset.c=c;b.style.setProperty('--d',(-i*.7)+'s');b.setAttribute('aria-label',c);b.innerHTML=balloon(COL[c].hex);return b};
   const row=document.createElement('div');row.className='balrow';st.append(row);for(let i=0;i<n;i++)row.append(mk(i));
-  row.addEventListener('pointerdown',e=>{const b=e.target.closest('.bal');if(!b||b.classList.contains('up'))return;const c=b.dataset.c;sfx.pop();word(st,c,COL[c].tr,COL[c].hex);say(`${cap(c)}! ${cap(c)} balloon!`);b.classList.add('up');later(()=>b.replaceWith(mk(rnd(4))),950)});
+  row.addEventListener('pointerdown',e=>{const b=e.target.closest('.bal');if(!b||b.classList.contains('up'))return;const c=b.dataset.c;sfx.pop();word(st,c,COL[c].tr,COL[c].hex);say(`${cap(c)}! ${cap(c)} balloon!`);b.classList.add('up');g.step();later(()=>b.replaceWith(mk(rnd(4))),950)});
   g.again=()=>say('Touch a balloon!');later(()=>say('Balloons! Touch a balloon!'),300)},
 
  splash(g,A){const st=g.st;let cur=A.cols[0],cnt=0,seed=1;
@@ -397,7 +393,7 @@ const G={
   cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,s=90+rnd(70),h=COL[cur].hex;seed=(seed*7+13)%9973+1;
    const el=document.createElementNS('http://www.w3.org/2000/svg','svg');el.setAttribute('viewBox','0 0 100 100');el.style.cssText=`left:${x-s/2}px;top:${y-s/2}px;width:${s}px;height:${s}px`;
    el.innerHTML=`<path d="${blobPath(50,50,34,seed,11)}" fill="${h}" stroke="${h==='#fdd22b'?'#e0b400':'none'}"/>${[0,1,2,3].map(i=>`<circle cx="${50+Math.cos(i*1.7+seed)*44}" cy="${50+Math.sin(i*1.7+seed)*44}" r="${3+i%3*2}" fill="${h}"/>`).join('')}`;
-   cv.append(el);if(cv.children.length>40)cv.firstChild.remove();sfx.splat();say(cap(cur)+'!');word(st,cur,COL[cur].tr,h);
+   cv.append(el);g.step();if(cv.children.length>40)cv.firstChild.remove();sfx.splat();say(cap(cur)+'!');word(st,cur,COL[cur].tr,h);
    if(++cnt>=3){cnt=0;const i=A.cols.indexOf(cur);later(()=>sel(A.cols[(i+1)%A.cols.length]),300)}});
   g.again=()=>say(`Tap tap! ${cap(cur)}!`);later(()=>say('Let\'s paint! Tap tap!'),300)},
 
@@ -416,7 +412,7 @@ const G={
     ly.innerHTML=`${cap(c)}<small>${C.tr}</small>`;await sleep(jingle(MEL[i%2]));
     for(const l of lines(c)){if(!ok())return;ly.innerHTML=`${l}<small>${C.tr}</small>`;await say(l)}await sleep(250)}
    if(!ok())return;sd.style.setProperty('--c','#fff');sd.innerHTML=I.note;ly.innerHTML='Colors, colors, I love colors!<small>Renkleri seviyorum!</small>';sfx.yes();await say('Colors, colors, I love colors! Yay!');
-   if(ok()){stop();addStar();confetti(st)}}
+   if(ok()){stop();g.win();confetti(st)}}
   pp.onclick=()=>beat?stop():run();g.again=()=>{if(!beat)run()}},
 
  find(g,A){const st=g.st;let streak=0,target,busy=false;
@@ -425,7 +421,7 @@ const G={
    st.innerHTML=`<div class="grid"><div class="q"><button class="ib" id="qa" aria-label="Soruyu dinle">${I.spk}</button><span>Where is ${target}?</span></div><div class="choices">${opts.map((c,i)=>`<button class="blob" data-c="${c}" aria-label="${c}">${blobSvg(COL[c].hex,(i+1)*17+rnd(50))}</button>`).join('')}</div><div></div></div>`;
    $('#qa').onclick=ask;ask()}
   st.addEventListener('pointerdown',async e=>{const b=e.target.closest('.blob');if(!b||busy)return;const c=b.dataset.c;
-   if(c===target){busy=true;streak++;b.classList.add('yes');st.querySelectorAll('.blob').forEach(x=>x!==b&&x.classList.add('dim'));sfx.yes();addStar();confetti(st);word(st,c,COL[c].tr,COL[c].hex);const gg=gen;await say(`Yes! ${cap(c)}! Great job!`);if(live(gg))later(round,400)}
+   if(c===target){busy=true;streak++;b.classList.add('yes');st.querySelectorAll('.blob').forEach(x=>x!==b&&x.classList.add('dim'));sfx.yes();g.win();confetti(st);word(st,c,COL[c].tr,COL[c].hex);const gg=gen;await say(`Yes! ${cap(c)}! Great job!`);if(live(gg))later(round,400)}
    else{streak=Math.max(0,streak-1);b.classList.remove('no');void b.offsetWidth;b.classList.add('no');sfx.no();say(`That is ${c}. Find ${target}!`)}});
   g.again=ask;round()},
 
@@ -436,7 +432,7 @@ const G={
    st.innerHTML=`<div class="grid"><div class="q"><button class="ib" id="qa" aria-label="Soruyu dinle">${I.spk}</button><span>What color ${OB[o].pl?'are':'is'} the ${OB[o].en}?</span></div><div class="obj">${objSvg(o,COL[target].hex)}</div><div class="choices">${opts.map((c,i)=>`<button class="blob" style="width:clamp(84px,18vmin,150px)" data-c="${c}" aria-label="${c}">${blobSvg(COL[c].hex,(i+3)*29)}</button>`).join('')}</div></div>`;
    $('#qa').onclick=ask;ask()}
   st.addEventListener('pointerdown',async e=>{const b=e.target.closest('.blob');if(!b||busy)return;const c=b.dataset.c;
-   if(c===target){busy=true;b.classList.add('yes');sfx.yes();addStar();confetti(st);st.querySelector('.obj').classList.add('yes');const gg=gen;await say(`Yes! ${isC(COL[c].obj,c)}!`);if(live(gg))later(round,400)}
+   if(c===target){busy=true;b.classList.add('yes');sfx.yes();g.win();confetti(st);st.querySelector('.obj').classList.add('yes');const gg=gen;await say(`Yes! ${isC(COL[c].obj,c)}!`);if(live(gg))later(round,400)}
    else{b.classList.remove('no');void b.offsetWidth;b.classList.add('no');sfx.no();say(`That is ${c}. Try again!`)}});
   g.again=ask;round()},
 
@@ -452,7 +448,7 @@ const G={
    if(o!==task.o){t.classList.remove('no');void t.offsetWidth;t.classList.add('no');sfx.no();say(`${OB[o].pl?'Those are the':'That is the'} ${OB[o].en}. Color the ${OB[task.o].en}!`);return}
    const bs=t.querySelectorAll('.b');bs.forEach(p=>p.setAttribute('fill',COL[paint].hex));
    if(paint!==task.c){t.classList.remove('no');void t.offsetWidth;t.classList.add('no');sfx.no();const gg=gen;await say(`That is ${paint}. We need ${task.c}!`);if(live(gg)&&!busy)bs.forEach(p=>p.setAttribute('fill','#ffffff'));return}
-   busy=true;t.classList.add('yes');sfx.yes();addStar();confetti(st);const gg=gen;await say(`Great! ${cap(np(task.c,task.o))}!`);if(live(gg))later(round,700)});
+   busy=true;t.classList.add('yes');sfx.yes();g.win();confetti(st);const gg=gen;await say(`Great! ${cap(np(task.c,task.o))}!`);if(live(gg))later(round,700)});
   g.again=ask;round()},
 
  mix(g,A){const st=g.st;let sel=[],busy=false;st.classList.add('scroll');
@@ -470,10 +466,208 @@ const G={
    $('#g1').setAttribute('stop-color',PAINTS[a]);$('#g2').setAttribute('stop-color',PAINTS[b]);liq.style.fill='url(#gm)';rs.textContent=`${cap(a)} and ${b}…`;
    await say(`${cap(a)} and ${b}.`);if(!live(gg))return;bw.classList.add('mixing');tone(300,now(),.6,'sine',.12,700);await sleep(800);if(!live(gg))return;bw.classList.remove('mixing');
    liq.style.fill=hex;rs.textContent=a===b?`Still ${a}!`:`${cap(res)}! (${tr})`;
-   const isNew=a!==b&&!K().found.includes(res);if(isNew){K().found.push(res);saveKid();addStar();confetti(st);drawFound()}sfx.yes();
+   const isNew=a!==b&&!K().found.includes(res);if(isNew){K().found.push(res);saveKid();g.win();confetti(st);drawFound()}sfx.yes();
    await say(a===b?`${cap(a)} and ${a} make ${a}!`:`${cap(a)} and ${b} make ${res}!`);if(isNew&&live(gg))await say('A new color!');busy=false});
   g.again=()=>say('Pick two colors and mix them!');later(()=>say('Pick two colors and mix them!'),300)}
 };
+
+/* ---------- content ---------- */
+const PV=(inner,bg)=>`<svg viewBox="0 0 100 100" aria-hidden="true">${bg?`<circle cx="50" cy="50" r="48" fill="${bg}"/>`:''}${inner}</svg>`;
+const hand=(x,y,s,r,c='#ffd9b8')=>`<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})" stroke="#261a5c" stroke-width="2.5">${[-10,-3,4,11].map((fx,i)=>`<rect x="${fx-3.5}" y="${-26+(i===0||i===3?6:0)}" width="7" height="26" rx="3.5" fill="${c}"/>`).join('')}<rect x="-26" y="-2" width="18" height="8" rx="4" fill="${c}" transform="rotate(-35 -17 2)"/><rect x="-15" y="-8" width="30" height="30" rx="12" fill="${c}"/></g>`;
+const sunG=(x,y,r)=>Array.from({length:8},(_,i)=>{const a=i*Math.PI/4;return `<line x1="${(x+Math.cos(a)*(r+5)).toFixed(1)}" y1="${(y+Math.sin(a)*(r+5)).toFixed(1)}" x2="${(x+Math.cos(a)*(r+13)).toFixed(1)}" y2="${(y+Math.sin(a)*(r+13)).toFixed(1)}" stroke="#ffb703" stroke-width="5" stroke-linecap="round"/>`}).join('')+`<circle cx="${x}" cy="${y}" r="${r}" fill="#ffd23f"/>`;
+const cloudS=(x,y,s)=>`<g transform="translate(${x} ${y}) scale(${s})"><circle cx="-12" cy="0" r="10" fill="#fff"/><circle cx="2" cy="-6" r="13" fill="#fff"/><circle cx="16" cy="0" r="10" fill="#fff"/><rect x="-22" y="0" width="48" height="10" rx="5" fill="#fff"/></g>`;
+const door=`<rect x="20" y="18" width="40" height="70" rx="4" fill="#c08a5b" stroke="#261a5c" stroke-width="3"/><rect x="26" y="26" width="28" height="24" rx="3" fill="#d9a77a"/><circle cx="53" cy="58" r="3" fill="#ffd23f"/>`;
+const PICS={
+ 'hello':()=>PV(`${hand(50,58,1.35,-12)}<path d="M16 34q-6 10 0 20M25 28q-7 14 0 28M84 34q6 10 0 20M75 28q7 14 0 28" stroke="#7c5cff" stroke-width="4" fill="none" stroke-linecap="round"/>`,'#f1ecff'),
+ 'bye-bye':()=>PV(`${door}${hand(74,52,1,18)}`,'#e7f6ff'),
+ 'goodbye':()=>PV(`${door}${hand(74,52,1,18)}<path d="M84 26q6 8 0 16" stroke="#7c5cff" stroke-width="4" fill="none" stroke-linecap="round"/>`,'#e3f6ec'),
+ 'good night':()=>PV(`<path d="M58 18a32 32 0 1 0 24 52a26 26 0 1 1-24-52z" fill="#ffe08a"/>${starP(26,30,.9,'#fff3b0')}${starP(30,72,.6,'#fff3b0')}${starP(80,24,.7,'#fff3b0')}`,'#2c2a6b'),
+ 'thank you':()=>PV(`<path d="M50 82C20 62 14 44 22 32c8-12 22-10 28 2 6-12 20-14 28-2 8 12 2 30-28 50z" fill="#ff7aa2" stroke="#261a5c" stroke-width="3"/><ellipse cx="34" cy="40" rx="5" ry="8" fill="#fff" opacity=".5"/>`,'#ffeef3'),
+ 'high five':()=>PV(`${hand(32,60,1,-20)}${hand(68,60,1,20)}${starP(50,22,1.1,'#ffc93c')}`,'#fff6dc'),
+ 'good morning':()=>PV(`${sunG(50,56,17)}<path d="M2 72c20-10 40-10 48-6s30 4 48-4v40H2z" fill="#a8e6c4"/>`,'#ddf2ff'),
+ 'good afternoon':()=>PV(`${sunG(50,36,15)}${cloudS(26,70,1)}${cloudS(72,62,.8)}`,'#bfe6ff'),
+ 'good evening':()=>PV(`<circle cx="50" cy="64" r="20" fill="#ff9a5b"/><rect x="0" y="64" width="100" height="40" fill="#8e6cd8"/><path d="M16 80h20M58 76h26M32 88h36" stroke="#fff" stroke-opacity=".5" stroke-width="3" stroke-linecap="round"/>`,'#ffd1dc'),
+ 'nice to meet you':()=>PV(`<g transform="translate(2 26) scale(.5)">${strip(face(0))}</g><g transform="translate(48 26) scale(.5)">${strip(face(2))}</g><path d="M50 30c-6-5-12-2-11 3 1 5 11 10 11 10s10-5 11-10c1-5-5-8-11-3z" fill="#ff7aa2"/>`,'#f1ecff'),
+ 'see you later':()=>PV(`<circle cx="50" cy="52" r="32" fill="#fff" stroke="#261a5c" stroke-width="4"/><path d="M50 52V31M50 52l14 9" stroke="#261a5c" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="52" r="3.5" fill="#ff6b5b"/>`,'#e7f6ff'),
+ 'how are you?':()=>PV(`<g transform="translate(6 34) scale(.6)">${strip(face(1))}</g><path d="M60 12h28a6 6 0 0 1 6 6v22a6 6 0 0 1-6 6H72l-8 8v-8h-4a6 6 0 0 1-6-6V18a6 6 0 0 1 6-6z" fill="#fff" stroke="#261a5c" stroke-width="3"/><text x="74" y="38" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="24" fill="#7c5cff">?</text>`,'#fff6dc')
+};
+const CH={red:'#e53935',blue:'#1e7be0',yellow:'#fdd22b',green:'#3fa34d',pink:'#f472b6',orange:'#fb8c00',purple:'#8e3fbf',black:'#2a2533',white:'#ffffff',brown:'#8d5a3b',gray:'#9ca3af','light blue':'#93c5fd','dark green':'#1f6b35',gold:'#e0b42a'};
+Object.entries(CH).forEach(([w,h],i)=>{PICS[w]=()=>PV(`<path d="${blobPath(50,52,34,7+i*13)}" fill="${h}" stroke="${h==='#ffffff'?'#cfc4ef':'#fff'}" stroke-width="3"/>${w==='gold'?'<path d="M36 34l4 8 8 2-8 3-4 8-3-8-8-3 8-2z" fill="#fff8d6"/>':'<ellipse cx="36" cy="38" rx="8" ry="5" fill="#fff" opacity=".4" transform="rotate(-30 36 38)"/>'}`,'#f6f3ff')});
+PICS.rainbow=()=>PV(`${['#e53935','#fb8c00','#fdd22b','#3fa34d','#1e7be0','#8e3fbf'].map((c,i)=>`<path d="M${14+i*5} 72A${36-i*5} ${36-i*5} 0 0 1 ${86-i*5} 72" stroke="${c}" stroke-width="5" fill="none"/>`).join('')}${cloudS(18,74,.7)}${cloudS(82,74,.7)}`,'#eaf6ff');
+const TRW={hello:'merhaba','bye-bye':'hoşça kal',goodbye:'güle güle','good night':'iyi geceler','thank you':'teşekkürler','high five':'çak bir beşlik','good morning':'günaydın','good afternoon':'iyi öğlenler','good evening':'iyi akşamlar','nice to meet you':'tanıştığıma memnun oldum','see you later':'sonra görüşürüz','how are you?':'nasılsın?',
+ red:'kırmızı',blue:'mavi',yellow:'sarı',green:'yeşil',pink:'pembe',orange:'turuncu',purple:'mor',black:'siyah',white:'beyaz',brown:'kahverengi',gray:'gri','light blue':'açık mavi','dark green':'koyu yeşil',gold:'altın sarısı',rainbow:'gökkuşağı'};
+PICS.n123=()=>PV(`${[['1','#ff6b5b',26],['2','#5b8cff',50],['3','#3fa34d',74]].map(([t,c,x])=>`<text x="${x}" y="64" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="38" fill="${c}">${t}</text>`).join('')}`,'#fff6dc');
+const picOf=k=>{k=k||'hello';if(k.startsWith('o:')){const [,o,c]=k.split(':');return objSvg(o,CH[c]||COL[c]?.hex||'#fff')}return (PICS[k]||PICS.hello)()};
+const sayW=w=>say(cap(w)+(/[?!.]$/.test(w)?'':'!'));
+const TOPICS=[
+ {id:'greetings',en:'Greetings',tr:'Selamlaşma',c:'#ffd27a',badge:'Selam Yıldızı',item:'hat',itemTr:'şapka',ready:true,pic:'hello'},
+ {id:'colors',en:'Colors',tr:'Renkler',c:'#ffb4c6',badge:'Renk Ustası',item:'scarf',itemTr:'atkı',ready:true,pic:'rainbow'},
+ {id:'numbers',en:'Numbers',tr:'Sayılar',c:'#9fd8ff',badge:'Sayı Kâşifi',item:'glasses',itemTr:'gözlük',pic:'n123'},
+ {id:'animals',en:'Animals',tr:'Hayvanlar',c:'#a8e6c4',badge:'Hayvan Dostu',item:'cape',itemTr:'pelerin',pic:'o:fish:blue'},
+ {id:'fruits',en:'Fruits',tr:'Meyveler',c:'#ffc89a',badge:'Meyve Şefi',item:'crown',itemTr:'taç',pic:'o:apple:red'}];
+const PACK={
+ greetings:{
+  'yas-1-2':{cards:['hello','bye-bye','good night','thank you','high five'],acts:['story','cards','peekaboo','song','show'],
+   story:[['hello',"Hello! I'm Hoppy.",'Merhaba! Ben Hoppy.'],['high five','High five!','Çak bir beşlik!'],['thank you','Thank you!','Teşekkürler!'],['bye-bye','Bye-bye!','Hoşça kal!'],['good night','Good night!','İyi geceler!']],
+   song:{t:'Hello, Hoppy!',l:['Hello, hello, hello to you!','Wave your hand, I wave too!','Hello, hello, peekaboo!','Hoppy says hello to you!']},
+   show:'İngilizcesini söyleyin, çocuğunuz hareketini yapsın: el sallamak, el çırpmak, uyuma taklidi.'},
+  'yas-3-4':{cards:['hello','goodbye','good morning','good night','thank you'],acts:['story','cards','listen','daynight','song','quiz'],
+   story:[['good morning','Good morning! The sun is up.','Günaydın! Güneş doğdu.'],['hello',"Hello! What's your name?",'Merhaba! Adın ne?'],['thank you','Thank you, my friend!','Teşekkürler, arkadaşım!'],['goodbye','Goodbye!','Güle güle!'],['good night','Good night, moon!','İyi geceler, ay!']],
+   song:{t:'Good Morning, Sun',l:['Good morning, sun! Good morning, sky!','Good morning, friends, we wave hi-hi!','Good night, moon, good night, stars,','Goodbye, goodbye, wherever you are!']}},
+  'yas-5-6':{cards:['good afternoon','good evening','nice to meet you','see you later','how are you?'],acts:['story','cards','listen','dialog','song','quiz'],
+   story:[['hello',"Hello! I'm Hoppy. What's your name?",'Merhaba! Ben Hoppy. Adın ne?'],['nice to meet you','Nice to meet you!','Tanıştığıma memnun oldum!'],['how are you?',"How are you today? I'm fine, thank you!",'Bugün nasılsın? İyiyim, teşekkürler!'],['good evening','Good evening! The sun is going down.','İyi akşamlar! Güneş batıyor.'],['see you later','See you later!','Sonra görüşürüz!']],
+   song:{t:'How Are You Today?',l:['How are you, how are you, how are you today?',"I'm fine, thank you, let's go out and play!",'Nice to meet you, nice to meet you too,',"See you later, I'll see you soon!"]}}},
+ colors:{
+  'yas-1-2':{cards:['red','blue','yellow','green','pink'],cols:['red','blue','yellow','green','pink'],acts:['story','cards','balloons','splash','song','show'],
+   story:[['o:apple:red','Red! A red apple.','Kırmızı! Kırmızı bir elma.'],['o:fish:blue','Blue! A blue fish.','Mavi! Mavi bir balık.'],['o:banana:yellow','Yellow! A yellow banana.','Sarı! Sarı bir muz.'],['o:leaf:green','Green! A green leaf.','Yeşil! Yeşil bir yaprak.'],['o:pig:pink','Pink! A pink pig.','Pembe! Pembe bir domuzcuk.']],
+   song:{t:'Red Balloon',l:['Red balloon, red balloon, up, up, up!','Blue balloon, blue balloon, pop, pop, pop!','Yellow, green, and pink so bright,','Colors, colors, day and night!']},
+   show:'Evde bu renkte bir eşya gösterin ve İngilizcesini birlikte söyleyin.'},
+  'yas-3-4':{cards:['orange','purple','black','white','brown'],acts:['story','cards','find','whatcolor','song','quiz'],
+   story:[['o:carrot:orange','Orange! An orange carrot.','Turuncu! Turuncu bir havuç.'],['o:grapes:purple','Purple! Purple grapes.','Mor! Mor üzümler.'],['black','Black! The night is black.','Siyah! Gece siyahtır.'],['white','White! The cloud is white.','Beyaz! Bulut beyazdır.'],['brown','Brown! The bear is brown.','Kahverengi! Ayı kahverengidir.']],
+   song:{t:'What Color Is It?',l:['What color, what color, what color is it?',"The apple is red, it's red, red, red!",'What color, what color, look and see!','The frog is green, green as can be!']}},
+  'yas-5-6':{cards:['gray','light blue','dark green','gold','rainbow'],acts:['story','cards','listen','colorit','mix','song','quiz'],
+   story:[['o:apple:red','The apple is red.','Elma kırmızıdır.'],['light blue','The sky is light blue.','Gökyüzü açık mavidir.'],['orange','Red and yellow make orange.','Kırmızı ve sarı turuncu yapar.'],['dark green','The tree is dark green.','Ağaç koyu yeşildir.'],['rainbow','A rainbow has many colors!','Gökkuşağında birçok renk var!']],
+   song:{t:'Mix It Up',l:['Red and yellow, mix it up, orange in my cup!','Blue and yellow, stir it round, green is what I found!','Red and blue, what will it be?','Purple, purple, look at me!']}}}
+};
+Object.assign(ACTS,{
+ story:{tr:'Hikâye',h:'Hoppy anlatıyor, birlikte izleyin.'},
+ cards:{tr:'Kelime kartları',h:'Karta dokun, kelimeyi duy.'},
+ listen:{tr:'Dinle ve bul',h:'Söyleneni dinle, doğru resme dokun.'},
+ quiz:{tr:'Mini quiz',h:'Kısa sorular, yıldız topla.'},
+ show:{tr:'Göster bakalım',h:'Ebeveynle birlikte oynanır.'},
+ peekaboo:{tr:'Cee-ee Hoppy',h:'Çalılara dokun, Hoppy çıksın.'},
+ daynight:{tr:'Sabah mı, akşam mı?',h:'Selamı dinle, doğru resmi seç.'},
+ dialog:{tr:'Konuşmayı sırala',h:'Balonlara sırayla dokun.'},
+ song:{tr:'Şarkı',h:'Birlikte söyleyin ve dans edin.'}});
+Object.assign(PIC,{story:()=>PICS['good morning'](),cards:()=>PICS.hello(),listen:()=>PICS['thank you'](),quiz:()=>PICS['high five'](),show:()=>PICS['nice to meet you'](),peekaboo:()=>PICS['bye-bye'](),daynight:()=>PICS['good night'](),dialog:()=>PICS['how are you?'](),song:()=>I.note});
+const GOAL={balloons:8,splash:10,find:5,whatcolor:5,colorit:4,mix:3,listen:5,peekaboo:6,daynight:5,dialog:3,story:1,cards:1,quiz:1,show:1,song:1};
+const listenQ=(t,w)=>t==='colors'?`Where is ${w}?`:`Find ${w.replace(/\?$/,'')}!`;
+const KEYS=()=>({done:{},badges:[],words:[],wear:[]});
+function kidFix(k){if(!k)return k;const d=KEYS();for(const x in d)if(!k[x]||typeof k[x]!==typeof d[x]||(Array.isArray(d[x])&&!Array.isArray(k[x])))k[x]=d[x];if(!Array.isArray(k.found))k.found=[];k.stars=k.stars||0;return k}
+const pkKey=(t,a,x)=>`${t}/${a}/${x}`;
+const isDone=(t,a,x)=>!!(kid&&kid.done[pkKey(t,a,x)]);
+const pkProg=(t,a)=>{const p=PACK[t]&&PACK[t][a];if(!p)return[0,0];return[p.acts.filter(x=>isDone(t,a,x)).length,p.acts.length]};
+function learn(w){if(kid&&!kid.words.includes(w)){kid.words.push(w);saveKid()}}
+
+/* Hoppy figure with wardrobe */
+const ACC={
+ cape:'<path d="M222 262L178 424h204L338 262z" fill="#7c5cff"/><path d="M222 262L178 424h30L240 270z" fill="#6a45e0"/>',
+ scarf:'<path d="M214 258q66 30 132 0v18q-66 30-132 0z" fill="#ff6b5b"/><path d="M300 282l16 46-22 4-10-44z" fill="#ff6b5b"/><path d="M226 266q54 22 108 0" stroke="#fff" stroke-opacity=".5" stroke-width="3" fill="none"/>',
+ glasses:'<g fill="#ffffff55" stroke="#261a5c" stroke-width="5"><circle cx="252" cy="188" r="20"/><circle cx="308" cy="188" r="20"/></g><path d="M272 186h16" stroke="#261a5c" stroke-width="5"/>',
+ hat:'<rect x="246" y="62" width="68" height="46" rx="6" fill="#261a5c"/><rect x="246" y="92" width="68" height="9" fill="#ff6b5b"/><rect x="228" y="104" width="104" height="11" rx="5.5" fill="#261a5c"/>',
+ crown:'<path d="M242 112l6-36 18 20 14-28 14 28 18-20 6 36z" fill="#ffd23f" stroke="#e0a81a" stroke-width="3" stroke-linejoin="round"/><circle cx="280" cy="98" r="5" fill="#ff6b5b"/>'};
+function hoppyFig(items,cls=''){const m=heroArt().match(/<g class="bun">[\s\S]*<\/g><\/svg>$/);let g=m?m[0].slice(0,-6):'';
+ const it=items||[];const front=it.filter(x=>x!=='cape').map(x=>ACC[x]||'').join('');
+ g=g.replace('<g class="bun">',`<g class="bun">${it.includes('cape')?ACC.cape:''}`);g=g.slice(0,-4)+front+'</g>';
+ return `<svg class="${cls}" viewBox="150 20 260 430" aria-hidden="true">${g}</svg>`}
+
+/* progress + rewards */
+function toast(st,txt){const t=document.createElement('div');t.className='toast';t.innerHTML=`${I.star}<span>${esc(txt)}</span>`;st.append(t);setTimeout(()=>t.remove(),2600)}
+function markDone(act){if(!kid)return;const k=pkKey(R.topic,R.age,act);if(kid.done[k])return;kid.done[k]=1;saveKid();const st=$('#st');if(st){toast(st,'Tamamlandı!');confetti(st)}
+ const [d,n]=pkProg(R.topic,R.age);const T=TOPICS.find(t=>t.id===R.topic);
+ if(d===n&&T&&!kid.badges.includes(T.id)){kid.badges.push(T.id);if(!kid.wear.includes(T.item))kid.wear.push(T.item);addStar();saveKid();later(()=>badgeModal(T),1200)}}
+function badgeModal(T){const m=document.createElement('div');m.className='sheet';m.innerHTML=`<div class="in modal"><div class="mfig">${hoppyFig(kid.wear)}</div><h2>Yeni rozet: ${T.badge}!</h2><p>${esc(kid.name)}, ${T.tr} konusunu bitirdin. Hoppy'ye bir ${T.itemTr} kazandın!</p><button class="big" id="mok">Harika!</button></div>`;
+ document.body.append(m);sfx.yes();say('You did it! Great job!');m.querySelector('#mok').onclick=()=>m.remove()}
+
+/* child panel */
+const TABS=[['map','Harita'],['words','Kelimelerim'],['songs','Şarkılarım'],['rewards','Ödüllerim']];
+function hubView(){const g=grpOf(kid),A=AGES[g];R.age=g;curRate=A.rate;kidFix(kid);const tab=R.tab||'map';
+ app.innerHTML=`<header class="ahead band" style="--c:${A.c}"><div class="wrap"><button class="ib kface" id="hi" aria-label="Merhaba">${face(kid.av)}</button><div style="flex:1"><h1>Hello, ${esc(kid.name)}!</h1><p>${ageTxt(kid)}, ${A.n} ekranı: ${A.t}</p></div><div class="starc">${I.star}<span id="sc">${K().stars}</span></div><button class="ib gear" aria-label="Ebeveyn ayarları">${I.gear}</button></div></header>
+ <nav class="tabs band"><div class="wrap">${TABS.map(([k,t])=>`<button data-t="${k}" class="${k===tab?'on':''}">${t}</button>`).join('')}</div></nav>
+ <section class="band" style="padding-top:20px"><div class="wrap" id="tb"></div></section>`;
+ app.querySelector('.gear').onclick=openSheet;$('#hi').onclick=()=>{sfx.pop();greet()};
+ app.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{R.tab=b.dataset.t;hubView()});
+ const tb=$('#tb');
+ if(tab==='map'){tb.innerHTML=`<div class="map">${TOPICS.map((T,i)=>{const [d,n]=pkProg(T.id,g);const got=kid.badges.includes(T.id);return `<button class="isl${T.ready?'':' soon'}" data-id="${T.id}" style="--c:${T.c};--i:${i}" ${T.ready?'':'aria-disabled="true"'}><span class="ip">${picOf(T.pic)}${got?`<i class="bdg">${I.star}</i>`:''}</span><b>${T.tr}</b><small>${T.ready?(n?`${d} / ${n} etkinlik`:''):'Yakında'}</small>${T.ready?`<span class="bar"><i style="width:${n?d/n*100:0}%"></i></span>`:''}</button>`}).join('')}</div>
+  <div class="note"><b>Ebeveyn notu</b>${A.note} Konular sırayla önerilir ama çocuk istediğine girebilir.</div>${hasTTS?'':'<p class="warn">Bu tarayıcı sesli okumayı desteklemiyor. Safari veya Chrome ile açmayı deneyin.</p>'}`;
+  tb.querySelectorAll('.isl').forEach(b=>b.onclick=()=>{const T=TOPICS.find(t=>t.id===b.dataset.id);if(!T.ready){b.classList.remove('no');void b.offsetWidth;b.classList.add('no');return}sfx.pop();R.topic=T.id;render()})}
+ else if(tab==='words'){const ws=TOPICS.filter(t=>t.ready).flatMap(t=>PACK[t.id][g].cards.map(w=>[t,w]));
+  tb.innerHTML=`<p class="lead" style="margin-top:0">${kid.words.length} kelime öğrenildi. Renkli olanlar kartlarda görülenler; dokununca okunur.</p><div class="words">${ws.map(([t,w])=>`<button class="wcard${kid.words.includes(w)?'':' dim'}" data-w="${esc(w)}" style="--c:${t.c}">${picOf(w)}<b>${esc(w)}</b><small>${TRW[w]||''}</small></button>`).join('')}</div>`;
+  tb.querySelectorAll('.wcard').forEach(b=>b.onclick=()=>sayW(b.dataset.w))}
+ else if(tab==='songs'){const ss=TOPICS.filter(t=>t.ready).map(t=>[t,PACK[t.id][g].song]);const extra=TRACKS.filter(t=>!t.topic&&(!t.ages||t.ages.includes(g)));
+  tb.innerHTML=`<div class="tiles">${ss.map(([t,s])=>`<button class="tile" data-t="${t.id}" style="--c:${t.c}"><div class="tp">${I.note}</div><b>${esc(s.t)}</b><span>${t.tr}</span></button>`).join('')}${extra.length?`<button class="tile" data-x="1" style="--c:#c9b6ff"><div class="tp">${FI.dance}</div><b>Şarkılar ve dans</b><span>${extra.length} şarkı</span></button>`:''}</div>`;
+  tb.querySelectorAll('.tile[data-t]').forEach(b=>b.onclick=()=>{R.topic=b.dataset.t;R.act='song';render()});
+  const x=tb.querySelector('.tile[data-x]');if(x)x.onclick=()=>{R.topic=null;R.act='dance';render()}}
+ else{const items=TOPICS.filter(t=>kid.badges.includes(t.id)).map(t=>t.item);
+  tb.innerHTML=`<div class="rew"><div class="wfig">${hoppyFig(kid.wear,'')}</div><div><h2>${kid.stars} yıldız</h2><p class="lead" style="margin-top:0">Konu bitirdikçe rozet ve Hoppy için yeni eşyalar kazanılır. Eşyaya dokunup giydir ya da çıkar.</p>
+  <div class="badges">${TOPICS.map(t=>{const got=kid.badges.includes(t.id);return `<div class="badge2${got?'':' dim'}" style="--c:${t.c}"><span>${I.star}</span><b>${t.badge}</b><small>${t.tr}</small></div>`}).join('')}</div>
+  <div class="wardrobe">${TOPICS.map(t=>{const got=items.includes(t.item);const on=kid.wear.includes(t.item);return `<button class="wi${on?' on':''}" data-i="${t.item}" ${got?'':'disabled'}>${t.itemTr}${got?'':' (kilitli)'}</button>`}).join('')}</div></div></div>`;
+  tb.querySelectorAll('.wi:not([disabled])').forEach(b=>b.onclick=()=>{const i=b.dataset.i;kid.wear=kid.wear.includes(i)?kid.wear.filter(x=>x!==i):kid.wear.concat(i);saveKid();sfx.pop();hubView()})}
+}
+function topicView(){const g=grpOf(kid),A=AGES[g],T=TOPICS.find(t=>t.id===R.topic),pk=PACK[T.id][g];R.age=g;curRate=A.rate;const [d,n]=pkProg(T.id,g);
+ app.innerHTML=`<header class="ahead band" style="--c:${T.c}"><div class="wrap"><button class="ib" id="tbk" aria-label="Haritaya dön">${I.back}</button><div style="flex:1"><h1>${T.tr}</h1><p>${T.en}, ${A.n}: ${d} / ${n} etkinlik tamamlandı</p></div><div class="starc">${I.star}<span id="sc">${K().stars}</span></div></div></header>
+ <section class="band"><div class="wrap"><div class="tiles">${pk.acts.map(k=>`<button class="tile${isDone(T.id,g,k)?' done':''}" data-a="${k}" style="--c:${T.c}"><div class="tp">${k==='song'?I.note:PIC[k]()}${isDone(T.id,g,k)?`<i class="ok">${I.star}</i>`:''}</div><b>${ACTS[k].tr}</b><span>${k==='song'?esc(pk.song.t):ACTS[k].h}</span></button>`).join('')}</div>
+ <div class="note"><b>Bu konuda öğrenilen kelimeler</b>${pk.cards.map(w=>`${esc(w)} (${TRW[w]})`).join(', ')}.${pk.show?` <br><b style="margin-top:8px">Göster bakalım</b>${pk.show}`:''}</div></div></section>`;
+ $('#tbk').onclick=()=>{R.topic=null;render()};
+ app.querySelectorAll('.tile').forEach(b=>b.onclick=()=>{R.act=b.dataset.a;render()});
+}
+
+/* shared activities */
+Object.assign(G,{
+ story(g,A){const st=g.st,sc=A.pk.story;let i=0,tok=0;st.classList.add('scroll');
+  st.innerHTML=`<div class="storyw"><div class="spic" id="sp"></div><div class="stx" id="sx"></div><div class="dctl"><button class="ib" id="pv" aria-label="Önceki">${I.back}</button><button class="big" id="pp">${I.play}<span>Oynat</span></button><button class="ib flip" id="nx" aria-label="Sonraki">${I.back}</button></div><div class="dots2" id="dt"></div></div>`;
+  const show=async auto=>{const my=++tok;const [p,en,tr]=sc[i];$('#sp').innerHTML=`<div class="sfig">${hoppyFig(kid?kid.wear:[])}</div><div class="sobj">${picOf(p)}</div>`;$('#sx').innerHTML=`${R.age==='yas-1-2'?'':esc(en)}<small>${esc(tr)}</small>`;
+   $('#dt').innerHTML=sc.map((_,j)=>`<i class="${j===i?'on':''}"></i>`).join('');await say(en);if(my!==tok||!live(g.gen))return;
+   if(auto){if(i<sc.length-1){await sleep(700);if(my!==tok||!live(g.gen))return;i++;show(true)}else{g.done();$('#pp').innerHTML=`${I.play}<span>Baştan</span>`}}};
+  $('#pp').onclick=()=>{if(i>=sc.length-1)i=0;show(true)};$('#nx').onclick=()=>{if(i<sc.length-1){i++;show(false)}else g.done()};$('#pv').onclick=()=>{if(i>0){i--;show(false)}};
+  g.again=()=>show(false);show(true)},
+ cards(g,A){const st=g.st,ws=A.pk.cards,T=A.T;let i=0;const seen=new Set();st.classList.add('scroll');
+  st.innerHTML=`<div class="storyw"><button class="bigcard" id="bc" style="--c:${T.c}"></button><div class="dctl"><button class="ib" id="pv" aria-label="Önceki kart">${I.back}</button><span class="cnt" id="cn"></span><button class="ib flip" id="nx" aria-label="Sonraki kart">${I.back}</button></div></div>`;
+  const show=()=>{const w=ws[i];seen.add(w);learn(w);$('#bc').innerHTML=`${picOf(w)}<b>${esc(w)}</b><small>${TRW[w]||''}</small>`;$('#cn').textContent=`${i+1} / ${ws.length}`;sayW(w);if(seen.size===ws.length)g.done()};
+  $('#bc').onclick=()=>{const b=$('#bc');b.classList.remove('yes');void b.offsetWidth;b.classList.add('yes');sayW(ws[i])};
+  $('#nx').onclick=()=>{i=(i+1)%ws.length;show()};$('#pv').onclick=()=>{i=(i-1+ws.length)%ws.length;show()};g.again=()=>sayW(ws[i]);show()},
+ listen(g,A){const st=g.st,ws=A.pk.cards,t=R.topic;let target,busy=false,last='';st.classList.add('scroll');
+  const ask=()=>say(listenQ(t,target));
+  const round=()=>{busy=false;do{target=pick(ws)}while(target===last);last=target;const opts=shuffle([target,...shuffle(ws.filter(w=>w!==target)).slice(0,R.age==='yas-5-6'?3:2)]);
+   st.innerHTML=`<div class="grid"><div class="q"><button class="ib" id="qa" aria-label="Soruyu dinle">${I.spk}</button><span>${esc(listenQ(t,target))}</span></div><div class="choices">${opts.map(w=>`<button class="pbtn" data-w="${esc(w)}" aria-label="${esc(w)}">${picOf(w)}</button>`).join('')}</div><div></div></div>`;$('#qa').onclick=ask;ask()};
+  st.addEventListener('pointerdown',async e=>{const b=e.target.closest('.pbtn');if(!b||busy)return;const w=b.dataset.w;
+   if(w===target){busy=true;b.classList.add('yes');sfx.yes();g.win();confetti(st);const gg=gen;learn(w);await say('Yes! Great job!');if(live(gg))later(round,350)}
+   else{b.classList.remove('no');void b.offsetWidth;b.classList.add('no');sfx.no();say('Oops! Try again!')}});
+  g.again=ask;round()},
+ quiz(g,A){const st=g.st,ws=A.pk.cards,t=R.topic,read=R.age==='yas-5-6',N=read?5:4;let q=0,score=0,first=true,target,busy=false;const order=shuffle(ws).concat(shuffle(ws)).slice(0,N);st.classList.add('scroll');
+  const ask=()=>say(read?'What is this?':listenQ(t,target));
+  const round=()=>{busy=false;first=true;target=order[q];const opts=shuffle([target,...shuffle(ws.filter(w=>w!==target)).slice(0,2)]);
+   st.innerHTML=read?`<div class="grid"><div class="q"><button class="ib" id="qa" aria-label="Soruyu dinle">${I.spk}</button><span>Soru ${q+1} / ${N}: What is this?</span></div><div class="qpic">${picOf(target)}</div><div class="wopts">${opts.map(w=>`<button class="wbtn" data-w="${esc(w)}">${esc(w)}</button>`).join('')}</div></div>`
+    :`<div class="grid"><div class="q"><button class="ib" id="qa" aria-label="Soruyu dinle">${I.spk}</button><span>Soru ${q+1} / ${N}</span></div><div class="choices">${opts.map(w=>`<button class="pbtn" data-w="${esc(w)}" aria-label="${esc(w)}">${picOf(w)}</button>`).join('')}</div><div></div></div>`;$('#qa').onclick=ask;ask()};
+  const end=()=>{const stars=score>=N-1?3:score>=Math.ceil(N/2)?2:1;for(let i=0;i<stars;i++)addStar();g.done();
+   st.innerHTML=`<div class="storyw"><div class="qend">${Array.from({length:3},(_,i)=>`<span class="${i<stars?'':'dim'}">${I.star}</span>`).join('')}</div><div class="stx">${stars===3?'Excellent!':'Well done!'}<small>${score} / ${N} ilk denemede doğru</small></div><div class="dctl"><button class="big" id="rq">Tekrar oyna</button></div></div>`;
+   say(stars===3?'Excellent!':'Well done!');$('#rq').onclick=()=>{q=0;score=0;round()}};
+  st.addEventListener('pointerdown',async e=>{const b=e.target.closest('.pbtn,.wbtn');if(!b||busy)return;const w=b.dataset.w;
+   if(w===target){busy=true;if(first)score++;b.classList.add('yes');sfx.yes();const gg=gen;learn(w);await (read?sayW(w):say('Yes! Great job!'));if(!live(gg))return;q++;later(q<N?round:end,350)}
+   else{first=false;b.classList.remove('no');void b.offsetWidth;b.classList.add('no');sfx.no();say('Oops! Try again!')}});
+  g.again=ask;round()},
+ show(g,A){const st=g.st,ws=A.pk.cards,T=A.T;let i=0;st.classList.add('scroll');
+  const draw=()=>{const w=ws[i];learn(w);st.innerHTML=`<div class="storyw"><div class="parentnote">Ebeveyn için: “${esc(w)}” deyin. ${esc(A.pk.show)}</div><button class="bigcard" id="bc" style="--c:${T.c}">${picOf(w)}<b>${esc(w)}</b><small>${TRW[w]||''}</small></button><div class="dctl"><button class="big" id="ok">${I.star}<span>Yaptı!</span></button><button class="big ghost" id="sk">Sonraki</button></div><span class="cnt">${i+1} / ${ws.length}</span></div>`;
+   $('#bc').onclick=()=>sayW(w);sayW(w);const nx=()=>{i++;if(i<ws.length)draw();else{g.done();st.innerHTML=`<div class="storyw"><div class="mfig">${hoppyFig(kid?kid.wear:[])}</div><div class="stx">Well done!<small>Hepsini birlikte yaptınız.</small></div></div>`;say('Well done!')}};
+   $('#ok').onclick=()=>{sfx.yes();addStar();confetti(st);later(nx,600)};$('#sk').onclick=nx};
+  g.again=()=>sayW(ws[i]);draw()},
+ song(g,A){const st=g.st,s=A.pk.song,T=A.T;let tok=0,beat=null;const tr=TRACKS.find(x=>x.topic===R.topic&&(!x.ages||x.ages.includes(R.age)));const au=tr?new Audio('music/'+encodeURIComponent(tr.file)):null;
+  st.classList.add('scroll');st.innerHTML=`<div class="songbox"><div class="dbun" id="db">${hoppyFig(kid?kid.wear:[])}</div><div class="lyrs" id="ly"><b>${esc(s.t)}</b>${s.l.map((l,i)=>`<p data-i="${i}">${esc(l)}</p>`).join('')}</div><button class="big" id="pp">${I.play}<span>Oynat</span></button></div>`;
+  const pp=$('#pp'),db=$('#db');const hl=i=>st.querySelectorAll('.lyrs p').forEach(p=>p.classList.toggle('on',+p.dataset.i===i));
+  const setBtn=on=>{pp.innerHTML=on?`${I.stop}<span>Durdur</span>`:`${I.play}<span>Oynat</span>`;db.classList.toggle('on',on)};
+  const startBeat=()=>{const ch=[[48,52,55],[43,47,50],[45,48,52],[41,45,48]];let b=0;const tick=()=>{const c=ctx();if(!c)return;const t=c.currentTime+.02,crd=ch[Math.floor(b/4)%4];tone(hz(crd[0]),t,.35,'sine',b%2?.05:.11);if(b%2===0)crd.forEach(n=>tone(hz(n+12),t,.3,'triangle',.025));tone(2400,t,.04,'square',.012);b++};tick();beat=setInterval(tick,560)};
+  const stop=()=>{tok++;clearInterval(beat);beat=null;stopSpeech();if(au)au.pause();setBtn(false);hl(-1)};stops.push(()=>{tok++;clearInterval(beat);if(au){au.pause();au.removeAttribute('src')}});
+  async function run(){const my=++tok;const ok=()=>my===tok&&live(g.gen);setBtn(true);
+   if(au){au.currentTime=0;au.ontimeupdate=()=>{if(au.duration)hl(Math.min(s.l.length-1,Math.floor(au.currentTime/au.duration*s.l.length)))};au.onended=()=>{if(ok()){stop();g.done()}};au.play().catch(()=>stop());return}
+   startBeat();await sleep(jingle(MEL[0]));for(let r=0;r<2;r++)for(const [i,l] of s.l.entries()){if(!ok())return;hl(i);await say(l)}
+   if(ok()){stop();sfx.yes();g.done()}}
+  pp.onclick=()=>(beat||(au&&!au.paused))?stop():run();g.again=()=>{if(!beat&&!(au&&!au.paused))run()}},
+ peekaboo(g,A){const st=g.st;st.classList.add('sky');let n=0;const lines=['Peekaboo!','Hello!','Bye-bye!','High five!'];
+  st.innerHTML=`<div class="bushes">${[0,1,2].map(i=>`<button class="bush" data-i="${i}" aria-label="Çalı ${i+1}"><span class="pk">${hoppyFig([])}</span><svg viewBox="0 0 120 80" aria-hidden="true"><path d="${blobPath(60,52,40,5+i*9,11)}" fill="#3fa34d"/><path d="${blobPath(40,58,26,8+i,9)}" fill="#59b968"/><path d="${blobPath(84,60,24,3+i,9)}" fill="#4caf5d"/></svg></button>`).join('')}</div>`;
+  st.addEventListener('pointerdown',e=>{const b=e.target.closest('.bush');if(!b||b.classList.contains('up'))return;b.classList.add('up');sfx.pop();const l=lines[n++%lines.length];say(l);g.step();later(()=>b.classList.remove('up'),1600)});
+  g.again=()=>say('Peekaboo!');later(()=>say('Peekaboo!'),300)},
+ daynight(g,A){const st=g.st;let target,busy=false;const S2=[['good morning','Good morning!'],['good night','Good night!']];
+  const round=()=>{busy=false;target=pick(S2);st.innerHTML=`<div class="grid"><div class="q"><button class="ib" id="qa" aria-label="Dinle">${I.spk}</button><span>${R.age==='yas-1-2'?'':target[1]}</span></div><div class="choices">${shuffle(S2).map(([k])=>`<button class="pbtn big2" data-w="${k}" aria-label="${k}">${picOf(k)}</button>`).join('')}</div><div></div></div>`;$('#qa').onclick=()=>say(target[1]);say(target[1])};
+  st.addEventListener('pointerdown',async e=>{const b=e.target.closest('.pbtn');if(!b||busy)return;if(b.dataset.w===target[0]){busy=true;b.classList.add('yes');sfx.yes();g.win();const gg=gen;await say('Yes! Great job!');if(live(gg))later(round,350)}else{b.classList.remove('no');void b.offsetWidth;b.classList.add('no');sfx.no();say('Oops! Try again!')}});
+  g.again=()=>say(target[1]);round()},
+ dialog(g,A){const st=g.st;const D=[["Hello! I'm Hoppy.","Hi Hoppy! I'm Kiki.",'Nice to meet you!'],['Good morning! How are you?',"I'm fine, thank you!",'See you later!'],['Good evening!','Good evening! How are you?',"I'm sleepy. Good night!"]];let di=0,k=0,busy=false;st.classList.add('scroll');
+  const draw=()=>{k=0;busy=false;const d=D[di%D.length];st.innerHTML=`<div class="dlgw"><div class="who"><span>${hoppyFig([])}</span><span>${face(2)}</span></div><div class="slots" id="sl">${d.map((_,i)=>`<div class="sl ${i%2?'r':'l'}" data-i="${i}"></div>`).join('')}</div><div class="bubs">${shuffle(d.map((l,i)=>[l,i])).map(([l,i])=>`<button class="bub" data-i="${i}">${esc(l)}</button>`).join('')}</div></div>`;say('Put the talk in order!')};
+  st.addEventListener('pointerdown',async e=>{const b=e.target.closest('.bub');if(!b||busy)return;const d=D[di%D.length];
+   if(+b.dataset.i===k){const s=st.querySelector(`.sl[data-i="${k}"]`);s.textContent=b.textContent;s.classList.add('f');b.remove();say(d[k]);k++;
+    if(k===d.length){busy=true;sfx.yes();g.win();const gg=gen;await sleep(900);for(const l of d){if(!live(gg))return;await say(l)}if(live(gg)){di++;later(draw,500)}}}
+   else{b.classList.remove('no');void b.offsetWidth;b.classList.add('no');sfx.no()}});
+  g.again=()=>{const d=D[di%D.length];say(d[k]||d[0])};draw()}
+});
 
 /* ---------- parent sheet ---------- */
 const sheet=$('#sheet');
@@ -510,6 +704,8 @@ window.__phrases=()=>{const P=new Set();const add=x=>P.add(x);
   Object.keys(OB).forEach(ob=>{add(`Color the ${OB[ob].en} ${c}!`);add(`Great! ${cap(np(c,ob))}!`)})});
  Object.keys(OB).forEach(a=>Object.keys(OB).forEach(b=>{if(a!==b)add(`${OB[a].pl?'Those are the':'That is the'} ${OB[a].en}. Color the ${OB[b].en}!`)}));
  const PK=Object.keys(PAINTS);PK.forEach(a=>{add(cap(a)+'!');PK.forEach(b=>{add(`${cap(a)} and ${b}.`);if(a===b)add(`${cap(a)} and ${a} make ${a}!`);else add(`${cap(a)} and ${b} make ${MIX.find(m=>m[0]===[a,b].sort().join('+'))[1]}!`)})});
+ Object.values(PACK).forEach(pt=>Object.values(pt).forEach(pk=>{pk.cards.forEach(w=>{add(cap(w)+(/[?!.]$/.test(w)?'':'!'));add(listenQ('colors',w));add(listenQ('greetings',w))});pk.story.forEach(s=>add(s[1]));pk.song.l.forEach(add)}));
+ ['Yes! Great job!','Oops! Try again!','What is this?','Excellent!','Well done!','You did it! Great job!','Peekaboo!','Bye-bye!','High five!','Good morning!','Good night!','Put the talk in order!',"Hello! I'm Hoppy.","Hi Hoppy! I'm Kiki.",'Nice to meet you!','Good morning! How are you?',"I'm fine, thank you!",'See you later!','Good evening!','Good evening! How are you?',"I'm sleepy. Good night!"].forEach(add);
  return [...P]};
 addEventListener('hashchange',route);
 route();
