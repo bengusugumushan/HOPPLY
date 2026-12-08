@@ -23,3 +23,8 @@ create policy "kids_select_own" on public.kids for select to authenticated using
 create policy "kids_insert_own" on public.kids for insert to authenticated with check (auth.uid() = user_id);
 create policy "kids_update_own" on public.kids for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "kids_delete_own" on public.kids for delete to authenticated using (auth.uid() = user_id);
+
+-- Yeni Supabase projelerinde tablolar Data API'ye kendiliğinden açılmaz.
+-- Giriş yapmış kullanıcıların (yine yalnızca kendi satırlarına, RLS sayesinde) erişebilmesi için:
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.kids to authenticated;
