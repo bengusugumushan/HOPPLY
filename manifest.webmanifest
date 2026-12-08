@@ -1,0 +1,17 @@
+{
+  "name": "Hoppily",
+  "short_name": "Hoppily",
+  "description": "1–6 yaş çocuklar için sesli, reklamsız İngilizce oyun alanı.",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f6f2ff",
+  "theme_color": "#7c5cff",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
